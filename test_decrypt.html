@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>解密測試</title>
+    <meta charset="utf-8">
+</head>
+<body>
+    <h1>CURVE25519 解密測試</h1>
+    
+    <div>
+        <h3>測試資料</h3>
+        <p><strong>私鑰:</strong> MC4CAQAwBQYDK2VuBCIEIIM/CUqFLvdBG5ZBWFoatIpK8DFoBXsoLa1udvFh2fl9</p>
+        <p><strong>加密字串:</strong> AAAALDAqMAUGAytlbgMhAK6pFtCA89nkYSkIpTmoJrrkQF8rOPX8s8fp5Wzc7bwjH+p1kOdtldn+2ZnE8vVWzjBNgk22jIlDBTw4vJumzYOuYiux9f3da9JY8twvWSDNbgm7SJCeupa5kHSQCoSSpgEc3D+ZOyhRG8rwVP50zj2YVfqbYimuMH+iTYfNhLnB2uzqPl/0Ocf5iwuBvG01JukpFyveG5U3roNVUBpL7lAttvgt</p>
+    </div>
+    
+    <div>
+        <button onclick="testDecrypt()">測試解密</button>
+    </div>
+    
+    <div id="result"></div>
+
+    <script src="sodium.js"></script>
+    <script>
+        // 測試用的工具函數
+        function base64ToUint8Array(base64) {
+            const binaryString = atob(base64);
+            const bytes = new Uint8Array(binaryString.length);
+            for (let i = 0; i < binaryString.length; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes;
+        }
+
+        function bytesToInt(bytes) {
+            return ((bytes[0] & 0xFF) << 24) |
+                   ((bytes[1] & 0xFF) << 16) |
+                   ((bytes[2] & 0xFF) << 8) |
+                   (bytes[3] & 0xFF);
+        }
+
+        // 匯入私鑰
+        async function importPrivateKey(privateKeyBase64) {
+            try {
+                console.log('開始匯入私鑰');
+                const keyData = base64ToUint8Array(privateKeyBase64);
+                console.log('私鑰資料長度:', keyData.length);
+                
+                // 嘗試PKCS8格式
+                try {
+                    const privateKey = await crypto.subtle.importKey(
+                        'pkcs8',
+                        keyData,
+                        {
+                            name: 'X25519'
+                        },
+                        false,
+                        ['deriveBits']
+                    );
+                    console.log('成功匯入私鑰 (PKCS8格式)');
+                    return privateKey;
+                } catch (pkcs8Error) {
+                    console.log('PKCS8格式匯入失敗:', pkcs8Error.message);
+                    
+                    // 如果PKCS8失敗，嘗試提取原始私鑰
+                    // X25519 PKCS8格式：總長度約48字節，最後32字節是私鑰
+                    if (keyData.length > 32) {
+                        console.log('嘗試從PKCS8中提取原始私鑰');
+                        const rawKeyBytes = keyData.slice(-32);
+                        return await crypto.subtle.importKey(
+                            'raw',
+                            rawKeyBytes,
+                            {
+                                name: 'X25519'
+                            },
+                            false,
+                            ['deriveBits']
+                        );
+                    }
+                    
+                    throw pkcs8Error;
+                }
+            } catch (error) {
+                console.error('私鑰匯入詳細錯誤:', error);
+                throw new Error(`私鑰匯入失敗: ${error.message}`);
+            }
+        }
+
+        // 匯入公鑰
+        async function importPublicKey(publicKeyBytes) {
+            try {
+                console.log('開始匯入公鑰，長度:', publicKeyBytes.length);
+                
+                // 嘗試原始格式
+                try {
+                    const publicKey = await crypto.subtle.importKey(
+                        'raw',
+                        publicKeyBytes,
+                        {
+                            name: 'X25519'
+                        },
+                        false,
+                        []
+                    );
+                    console.log('成功匯入公鑰 (raw格式)');
+                    return publicKey;
+                } catch (rawError) {
+                    console.log('raw格式匯入失敗:', rawError.message);
+                    
+                    // 嘗試SPKI格式
+                    try {
+                        const publicKey = await crypto.subtle.importKey(
+                            'spki',
+                            publicKeyBytes,
+                            {
+                                name: 'X25519'
+                            },
+                            false,
+                            []
+                        );
+                        console.log('成功匯入公鑰 (SPKI格式)');
+                        return publicKey;
+                    } catch (spkiError) {
+                        console.log('SPKI格式匯入失敗:', spkiError.message);
+                        
+                        // 如果長度不是32，可能需要從SPKI中提取原始公鑰
+                        if (publicKeyBytes.length > 32) {
+                            console.log('嘗試從SPKI中提取原始公鑰');
+                            const rawKeyBytes = publicKeyBytes.slice(-32);
+                            return await crypto.subtle.importKey(
+                                'raw',
+                                rawKeyBytes,
+                                {
+                                    name: 'X25519'
+                                },
+                                false,
+                                []
+                            );
+                        }
+                        
+                        throw spkiError;
+                    }
+                }
+            } catch (error) {
+                console.error('公鑰匯入詳細錯誤:', error);
+                throw new Error(`公鑰匯入失敗: ${error.message}`);
+            }
+        }
+
+        // 執行ECDH金鑰交換
+        async function performECDH(privateKey, publicKey) {
+            try {
+                const sharedSecret = await crypto.subtle.deriveBits(
+                    {
+                        name: 'X25519',
+                        public: publicKey
+                    },
+                    privateKey,
+                    256 // 256 bits = 32 bytes
+                );
+                return new Uint8Array(sharedSecret);
+            } catch (error) {
+                throw new Error(`ECDH金鑰交換失敗: ${error.message}`);
+            }
+        }
+
+        // 使用KDF衍生對稱金鑰
+        async function deriveKey(sharedSecret) {
+            try {
+                const derivedKeyData = await crypto.subtle.digest('SHA-256', sharedSecret);
+                const symmetricKeyData = new Uint8Array(derivedKeyData.slice(0, 32));
+                console.log('衍生金鑰長度:', symmetricKeyData.length);
+                return symmetricKeyData;
+            } catch (error) {
+                throw new Error(`金鑰衍生失敗: ${error.message}`);
+            }
+        }
+
+        // 使用JavaScript ChaCha20-Poly1305解密
+        async function decryptWithChaCha20Poly1305(ciphertext, key, nonce) {
+            try {
+                console.log('使用JavaScript ChaCha20-Poly1305庫進行解密');
+                console.log('密文長度:', ciphertext.length);
+                console.log('金鑰長度:', key.length);
+                console.log('Nonce長度:', nonce.length);
+                
+                if (typeof window.ChaCha20Poly1305 === 'undefined') {
+                    throw new Error('ChaCha20Poly1305庫未載入');
+                }
+                
+                const decryptedData = window.ChaCha20Poly1305.decrypt(key, nonce, ciphertext);
+                console.log('JavaScript解密完成，明文長度:', decryptedData.length);
+                return decryptedData;
+            } catch (error) {
+                console.error('ChaCha20-Poly1305解密錯誤:', error);
+                throw new Error(`ChaCha20-Poly1305解密失敗: ${error.message}`);
+            }
+        }
+
+        // 主要解密函數
+        async function testDecrypt() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<h3>解密中...</h3>';
+            
+            const privateKeyBase64 = 'MC4CAQAwBQYDK2VuBCIEIIM/CUqFLvdBG5ZBWFoatIpK8DFoBXsoLa1udvFh2fl9';
+            const encryptedData = 'AAAALDAqMAUGAytlbgMhAK6pFtCA89nkYSkIpTmoJrrkQF8rOPX8s8fp5Wzc7bwjH+p1kOdtldn+2ZnE8vVWzjBNgk22jIlDBTw4vJumzYOuYiux9f3da9JY8twvWSDNbgm7SJCeupa5kHSQCoSSpgEc3D+ZOyhRG8rwVP50zj2YVfqbYimuMH+iTYfNhLnB2uzqPl/0Ocf5iwuBvG01JukpFyveG5U3roNVUBpL7lAttvgt';
+            
+            try {
+                console.log('開始解密測試');
+                
+                // 1. Base64解碼取得原始加密資料
+                const input = base64ToUint8Array(encryptedData);
+                console.log('原始輸入長度:', input.length);
+                
+                // 2. 載入私鑰
+                const privateKey = await importPrivateKey(privateKeyBase64);
+                
+                // 3. 分離ephemeral公鑰長度、公鑰、nonce、密文
+                const keyLengthBytes = input.slice(0, 4);
+                const ephemeralPubKeyLength = bytesToInt(keyLengthBytes);
+                
+                console.log('ephemeral公鑰長度:', ephemeralPubKeyLength);
+                
+                // 驗證資料長度是否合理
+                const expectedMinLength = 4 + ephemeralPubKeyLength + 12;
+                if (input.length < expectedMinLength) {
+                    throw new Error(`加密資料長度不足，預期至少${expectedMinLength}字節，實際${input.length}字節`);
+                }
+                
+                let offset = 4;
+                const ephemeralPubKeyBytes = input.slice(offset, offset + ephemeralPubKeyLength);
+                offset += ephemeralPubKeyLength;
+                
+                const nonce = input.slice(offset, offset + 12);
+                offset += 12;
+                
+                const ciphertext = input.slice(offset);
+                
+                console.log('nonce長度:', nonce.length);
+                console.log('密文長度:', ciphertext.length);
+                
+                // 4. 還原臨時公鑰
+                const ephemeralPublicKey = await importPublicKey(ephemeralPubKeyBytes);
+                
+                // 5. ECDH金鑰交換
+                const sharedSecret = await performECDH(privateKey, ephemeralPublicKey);
+                
+                // 6. 使用KDF衍生對稱金鑰
+                const symmetricKey = await deriveKey(sharedSecret);
+                
+                // 7. 使用ChaCha20-Poly1305解密
+                const decryptedBytes = await decryptWithChaCha20Poly1305(ciphertext, symmetricKey, nonce);
+                
+                // 8. 轉換為字串
+                const plaintext = new TextDecoder('utf-8').decode(decryptedBytes);
+                console.log('解密結果:', plaintext);
+                
+                // 9. 嘗試解析JSON
+                try {
+                    const jsonData = JSON.parse(plaintext);
+                    resultDiv.innerHTML = `
+                        <h3>解密成功！</h3>
+                        <p><strong>明文:</strong> ${plaintext}</p>
+                        <p><strong>JSON解析成功:</strong></p>
+                        <ul>
+                            <li>totp: ${jsonData.totp}</li>
+                            <li>phone: ${jsonData.phone}</li>
+                            <li>hmac: ${jsonData.hmac}</li>
+                            <li>name: ${jsonData.name}</li>
+                        </ul>
+                    `;
+                } catch (jsonError) {
+                    resultDiv.innerHTML = `
+                        <h3>解密成功，但JSON解析失敗</h3>
+                        <p><strong>明文:</strong> ${plaintext}</p>
+                        <p><strong>明文長度:</strong> ${plaintext.length}</p>
+                        <p><strong>明文十六進制:</strong> ${Array.from(new TextEncoder().encode(plaintext)).map(b => b.toString(16).padStart(2, '0')).join(' ')}</p>
+                        <p><strong>JSON錯誤:</strong> ${jsonError.message}</p>
+                    `;
+                }
+                
+            } catch (error) {
+                console.error('解密測試失敗:', error);
+                resultDiv.innerHTML = `<h3>解密失敗</h3><p>錯誤: ${error.message}</p>`;
+            }
+        }
+    </script>
+</body>
+</html>

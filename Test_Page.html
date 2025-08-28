@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <!-- 設定字元編碼為UTF-8 -->
+    <meta charset="UTF-8">
+    <!-- 設定視窗寬度與設備寬度相同，初始縮放為1.0 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 網頁標題 -->
+    <title>姓名輸入表單</title>
+    <style>
+        /* 設定整體頁面樣式 */
+        body {
+            font-family: 'Microsoft JhengHei', Arial, sans-serif; /* 設定字體為微軟正黑體 */
+            display: flex; /* 使用彈性盒子布局 */
+            justify-content: center; /* 水平置中對齊 */
+            align-items: center; /* 垂直置中對齊 */
+            min-height: 100vh; /* 最小高度為視窗高度 */
+            margin: 0; /* 移除預設邊界 */
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); /* 設定漸層背景 */
+        }
+
+        /* 表單容器樣式 */
+        .container {
+            background-color: white; /* 背景為白色 */
+            padding: 40px; /* 內部間距40px */
+            border-radius: 10px; /* 圓角10px */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); /* 陰影效果 */
+            width: 100%; /* 寬度100% */
+            max-width: 400px; /* 最大寬度400px */
+        }
+
+        /* 標題樣式 */
+        h1 {
+            text-align: center; /* 文字置中 */
+            color: #333; /* 文字顏色深灰色 */
+            margin-bottom: 30px; /* 底部邊距30px */
+            font-size: 24px; /* 字體大小24px */
+        }
+
+        /* 表單群組樣式 */
+        .form-group {
+            margin-bottom: 20px; /* 底部邊距20px */
+        }
+
+        /* 標籤樣式 */
+        label {
+            display: block; /* 區塊顯示 */
+            margin-bottom: 8px; /* 底部邊距8px */
+            color: #555; /* 文字顏色灰色 */
+            font-weight: bold; /* 字體粗體 */
+            font-size: 14px; /* 字體大小14px */
+        }
+
+        /* 輸入框樣式 */
+        input[type="text"] {
+            width: 100%; /* 寬度100% */
+            padding: 12px; /* 內部間距12px */
+            border: 2px solid #ddd; /* 邊框2px實線淺灰色 */
+            border-radius: 5px; /* 圓角5px */
+            font-size: 16px; /* 字體大小16px */
+            transition: border-color 0.3s; /* 邊框顏色過渡效果0.3秒 */
+            box-sizing: border-box; /* 包含邊框的盒子模型 */
+        }
+
+        /* 輸入框聚焦時的樣式 */
+        input[type="text"]:focus {
+            outline: none; /* 移除預設輪廓 */
+            border-color: #667eea; /* 邊框顏色改為紫色 */
+        }
+
+        /* 提交按鈕樣式 */
+        .submit-btn {
+            width: 100%; /* 寬度100% */
+            padding: 12px; /* 內部間距12px */
+            background-color: #667eea; /* 背景顏色紫色 */
+            color: white; /* 文字顏色白色 */
+            border: none; /* 無邊框 */
+            border-radius: 5px; /* 圓角5px */
+            font-size: 16px; /* 字體大小16px */
+            font-weight: bold; /* 字體粗體 */
+            cursor: pointer; /* 滑鼠指標為手型 */
+            transition: background-color 0.3s; /* 背景顏色過渡效果0.3秒 */
+            margin-top: 10px; /* 頂部邊距10px */
+        }
+
+        /* 提交按鈕懸停時的樣式 */
+        .submit-btn:hover {
+            background-color: #5a67d8; /* 背景顏色改為深紫色 */
+        }
+
+        /* 顯示區域樣式 */
+        .display-area {
+            margin-top: 20px; /* 頂部邊距20px */
+            padding: 15px; /* 內部間距15px */
+            background-color: #f7f7f7; /* 背景顏色淺灰色 */
+            border-radius: 5px; /* 圓角5px */
+            display: none; /* 預設隱藏 */
+        }
+
+        /* 顯示區域顯示時的樣式 */
+        .display-area.show {
+            display: block; /* 顯示區塊 */
+        }
+
+        /* 顯示區域內的文字樣式 */
+        .display-text {
+            color: #333; /* 文字顏色深灰色 */
+            font-size: 16px; /* 字體大小16px */
+            text-align: center; /* 文字置中 */
+        }
+    </style>
+</head>
+<body>
+    <!-- 主要容器 -->
+    <div class="container">
+        <!-- 頁面標題 -->
+        <h1>姓名輸入表單</h1>
+        
+        <!-- 表單元素 -->
+        <form id="nameForm">
+            <!-- 表單群組 -->
+            <div class="form-group">
+                <!-- 姓名欄位標籤 -->
+                <label for="nameInput">請輸入您的姓名：</label>
+                <!-- 姓名輸入框 -->
+                <input 
+                    type="text" 
+                    id="nameInput" 
+                    name="name" 
+                    placeholder="例如：王小明"
+                    required
+                >
+            </div>
+            
+            <!-- 提交按鈕 -->
+            <button type="submit" class="submit-btn">送出</button>
+        </form>
+        
+        <!-- 顯示輸入結果的區域 -->
+        <div id="displayArea" class="display-area">
+            <div class="display-text">
+                您好，<span id="displayName"></span>！歡迎使用本系統。
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 取得表單元素
+        const form = document.getElementById('nameForm');
+        // 取得姓名輸入框元素
+        const nameInput = document.getElementById('nameInput');
+        // 取得顯示區域元素
+        const displayArea = document.getElementById('displayArea');
+        // 取得顯示姓名的元素
+        const displayName = document.getElementById('displayName');
+
+        // 監聽表單提交事件
+        form.addEventListener('submit', function(e) {
+            // 阻止表單預設提交行為
+            e.preventDefault();
+            
+            // 取得輸入的姓名值並去除前後空白
+            const name = nameInput.value.trim();
+            
+            // 檢查是否有輸入姓名
+            if (name) {
+                // 將姓名顯示在顯示區域
+                displayName.textContent = name;
+                // 顯示顯示區域
+                displayArea.classList.add('show');
+                // 清空輸入框
+                nameInput.value = '';
+            }
+        });
+
+        // 監聽輸入框的輸入事件
+        nameInput.addEventListener('input', function() {
+            // 當有新的輸入時，隱藏顯示區域
+            if (displayArea.classList.contains('show')) {
+                displayArea.classList.remove('show');
+            }
+        });
+    </script>
+</body>
+</html>
